@@ -1,0 +1,412 @@
+/* ============================================================
+   THE DEAD INTERNET · style.css
+   One haunted operating system. script.js sets these hooks on #game-screen:
+     data-phase="error|intro|files|puzzle|corruption|last|ending"
+     data-glitch="0-4"  and the classes  glitch-0 ... glitch-4
+     .glitch-burst (short jolt)  .blackout (ending)   .crt-off (on #file-explorer)
+   Sections: 1 Tokens · 2 Layout · 3 Windows · 4 Terminal · 5 Explorer
+   6 Buttons/forms · 7 Overlays · 8 Glitch levels · 9 Bursts/ending
+   10 Keyframes · 11 Mobile · 12 Reduced motion · 13 Home page
+   ============================================================ */
+
+/* ---------- 1. TOKENS & BASE ---------- */
+:root {
+  --bg: #090A0D;
+  --panel: #0E1016;
+  --panel-2: #161922;
+  --line: #2B303C;
+  --green: #A6FF9B;
+  --green-dim: rgba(166, 255, 155, .28);
+  --red: #FF333D;
+  --cyan: #5CF2FF;          /* only used for RGB-split fringes */
+  --text: #D5D7DC;
+  --muted: #868C99;
+  --font: "Cascadia Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", "Courier New", monospace;
+  --gap: 12px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); }
+[hidden], .hidden { display: none !important; }
+::selection { background: var(--green); color: var(--bg); }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+a { color: var(--green); text-underline-offset: 3px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip-link {
+  position: absolute; left: 8px; top: -60px; z-index: 200;
+  padding: 10px 14px; background: var(--green); color: var(--bg); font-family: var(--font);
+}
+.skip-link:focus { top: 8px; }
+.noscript-msg { margin: 0; padding: 16px; background: #14090B; color: var(--red); border-bottom: 2px solid var(--red); font-family: var(--font); }
+body.page-404 { overflow: hidden; }
+/* when the explorer is hidden (before recovery starts / after the ending) use one column */
+#game-screen:has(> #file-explorer[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "bar" "term" "act";
+}
+
+/* ---------- 2. LAYOUT (#game-screen is the whole "desktop") ---------- */
+#game-screen {
+  /* glitch knobs: the level classes below change these numbers */
+  --split: 0px;     /* RGB split distance in px */
+  --scan: .14;      /* scanline darkness 0–1 */
+  --ghost: calc(var(--split) * -1) 0 rgba(255, 51, 61, .75),
+           var(--split) 0 rgba(92, 242, 255, .55);
+
+  position: relative;
+  height: 100vh; height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "bar bar" "files term" "files act";
+  gap: var(--gap);
+  padding: max(var(--gap), env(safe-area-inset-top)) max(var(--gap), env(safe-area-inset-right))
+           max(var(--gap), env(safe-area-inset-bottom)) max(var(--gap), env(safe-area-inset-left));
+  overflow: hidden;
+  font-size: 15px; line-height: 1.55;
+  background: radial-gradient(ellipse at 50% 35%, #12151D 0%, var(--bg) 72%);
+}
+
+.taskbar {
+  grid-area: bar;
+  position: relative; z-index: 100;   /* Return Home stays above every effect */
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-bottom-color: var(--green-dim);
+}
+#game-title {
+  margin: 0; display: inline-block;
+  font-size: clamp(.9rem, 2.6vw, 1.2rem); font-weight: 700;
+  letter-spacing: .18em; color: var(--text);
+  text-shadow: var(--ghost);
+}
+.taskbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.taskbar .system-button { min-height: 44px; padding: 6px 12px; font-size: .8rem; }
+#progress-status {
+  margin: 0; flex: 1 0 100%;
+  font-size: .78rem; color: var(--green);
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--ghost);
+}
+
+/* ---------- 3. WINDOWS ---------- */
+.window, #file-explorer, #interaction-area {
+  position: relative;
+  display: flex; flex-direction: column;
+  min-width: 0; min-height: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 0 0 1px #000, 6px 6px 0 rgba(0, 0, 0, .55);
+}
+/* windows can be nudged by level classes (see section 9) */
+.window, #file-explorer {
+  transform: translate(var(--dx, 0px), var(--dy, 0px)) rotate(var(--rot, 0deg));
+  transition: transform .7s cubic-bezier(.2, .8, .2, 1), border-color .4s, box-shadow .4s;
+}
+.window--terminal { grid-area: term; }
+#file-explorer { grid-area: files; }
+
+.window-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 10px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted); font-size: .8rem; letter-spacing: .04em;
+  user-select: none;
+}
+.window-title {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text); text-shadow: var(--ghost);
+}
+.window-controls { display: flex; gap: 6px; flex: none; }
+.window-controls span {
+  width: 12px; height: 12px;
+  border: 1px solid var(--muted); background: transparent;
+}
+
+/* ---------- 4. TERMINAL ---------- */
+.terminal, #terminal-output {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 14px 16px;
+  background: #07080B; color: var(--green);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  text-shadow: var(--ghost), 0 0 6px rgba(166, 255, 155, .22);
+  scrollbar-width: thin; scrollbar-color: var(--green-dim) transparent;
+}
+.terminal p, .terminal .line { margin: 0 0 .5em; }
+.line--system { color: var(--muted); }
+.line--file { color: var(--text); }
+.line--user { color: var(--text); }
+.line--warn { color: var(--red); font-weight: 700; }
+.line-prefix { font-weight: 700; }
+.line--entity {                      /* the thing pretending to be a program */
+  color: var(--text); letter-spacing: .06em;
+  text-shadow: -1.5px 0 rgba(255, 51, 61, .8), 1.5px 0 rgba(92, 242, 255, .5);
+}
+
+/* ---------- 5. FILE EXPLORER ---------- */
+.file-list, #file-explorer ul {
+  list-style: none; margin: 0; padding: 6px;
+  min-height: 0; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--green-dim) transparent;
+}
+.file-item {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; min-height: 44px; padding: 8px 10px;
+  font: inherit; font-size: .9rem; text-align: left;
+  color: var(--text); text-shadow: var(--ghost);
+  background: transparent;
+  border: 1px solid transparent; border-radius: 0;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.file-item::before {                 /* tiny CSS-drawn page icon */
+  content: ""; flex: none; width: 10px; height: 13px;
+  border: 1px solid var(--muted); border-top-right-radius: 4px;
+}
+.file-item:hover { background: rgba(166, 255, 155, .08); border-color: var(--green-dim); }
+.file-item:hover::before { border-color: var(--green); }
+.file-item.is-opened { background: rgba(166, 255, 155, .12); border-color: var(--green-dim); }
+.file-item.is-opened::after { content: "\2713"; margin-left: auto; color: var(--green); }
+.file-item:disabled { opacity: .5; cursor: not-allowed; }
+.file-item:disabled:hover { background: transparent; border-color: transparent; }
+.file-item.is-exe { color: var(--red); border-color: rgba(255, 51, 61, .5); }
+.file-item.is-exe::before { border-color: var(--red); }
+
+/* ---------- 6. BUTTONS & INPUT ---------- */
+#interaction-area {
+  grid-area: act;
+  flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 12px;
+  z-index: 100;                      /* always above every effect */
+  min-height: 68px; max-height: 38dvh; overflow-y: auto;
+}
+.system-button {
+  min-height: 44px; padding: 8px 16px;
+  font: inherit; font-size: .9rem;
+  color: var(--text); background: var(--panel-2);
+  border: 1px solid var(--muted); border-radius: 0;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .12), inset -1px -1px 0 rgba(0, 0, 0, .6), 3px 3px 0 #000;
+  cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s, transform .1s;
+}
+.system-button:hover { background: var(--green); color: var(--bg); border-color: var(--green); }
+.system-button:active { transform: translate(2px, 2px); box-shadow: inset 1px 1px 0 rgba(0, 0, 0, .6); }
+.system-button:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.system-button:disabled, .system-button[aria-disabled="true"] {
+  opacity: .45; cursor: not-allowed;
+}
+.system-button:disabled:hover, .system-button[aria-disabled="true"]:hover {
+  background: var(--panel-2); color: var(--text); border-color: var(--muted);
+}
+.system-button--home { color: var(--green); border-color: var(--green); }
+.system-button--danger { color: var(--red); border-color: var(--red); }
+.system-button--home:hover { background: var(--green); color: var(--bg); }
+.system-button--danger:hover { background: var(--red); border-color: var(--red); color: var(--bg); }
+
+.terminal-input, #interaction-area input[type="text"] {
+  flex: 1 1 200px; min-height: 44px; padding: 8px 12px;
+  font: inherit; font-size: .9rem;
+  color: var(--green); caret-color: var(--green);
+  background: #07080B; border: 1px solid var(--line); border-radius: 0;
+}
+
+/* puzzle form + final choice (created by script.js inside #interaction-area) */
+.puzzle-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; margin: 0; }
+.puzzle-label, .final-prompt { flex: 1 0 100%; margin: 0; color: var(--green); }
+.puzzle-feedback { flex: 1 0 100%; margin: 0; min-height: 1.5em; color: var(--red); }
+.choice-group { display: flex; flex-wrap: wrap; gap: 10px; flex: 1 0 100%; }
+.choice-group .system-button { flex: 1 1 160px; }
+.btn-home { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+
+/* ---------- 7. SCREEN OVERLAYS (scanlines + flicker/flash/blackout) ---------- */
+#game-screen::before {               /* scanlines — never blocks clicks */
+  content: ""; position: fixed; inset: 0; z-index: 70; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, var(--scan)) 0 1px, transparent 1px 3px);
+}
+#game-screen::after {                /* one overlay reused for flicker, flash, blackout */
+  content: ""; position: fixed; inset: 0; z-index: 80; pointer-events: none;
+  background: var(--green); opacity: 0;
+  transition: opacity .5s;
+}
+
+/* ---------- 8. GLITCH LEVELS (script.js sets exactly one of glitch-0 ... glitch-4) ---------- */
+/* Level 1 — suspicious: barely-there flicker */
+#game-screen.glitch-1 { --split: .6px; --scan: .2; }
+#game-screen.glitch-1::after { animation: flicker 7s steps(1) infinite; }
+
+/* Level 2 — windows drift, text wobbles, the window buttons start to look like an eye */
+#game-screen.glitch-2 { --split: 1.2px; --scan: .26; }
+#game-screen.glitch-2::after { animation: flicker 3.4s steps(1) infinite; }
+.glitch-2 #file-explorer { --dx: 6px; --dy: -4px; --rot: -.3deg; }
+.glitch-2 .window--terminal { --dx: -3px; --dy: 2px; }
+.glitch-2 #game-title { animation: jitter 5s steps(1) infinite; }
+.glitch-2 .file-list li:nth-child(3n) .file-item { animation: wobble 4.5s steps(1) infinite; }
+.glitch-2 .window-controls span:last-child { border-radius: 50%; }
+
+/* Level 3 — corrupted: heavy RGB split, red torn borders, the eye is watching */
+#game-screen:is(.glitch-3, .glitch-4) { --split: 2.4px; --scan: .34; }
+#game-screen:is(.glitch-3, .glitch-4)::after { animation: flicker-hard 1.1s steps(1) infinite; }
+:is(.glitch-3, .glitch-4) #file-explorer { --dx: -8px; --dy: 5px; --rot: .45deg; animation-delay: -2.2s; }
+:is(.glitch-3, .glitch-4) .window--terminal { --dx: 4px; --dy: -2px; }
+:is(.glitch-3, .glitch-4) .window, :is(.glitch-3, .glitch-4) #file-explorer {
+  border-color: rgba(255, 51, 61, .6);
+  box-shadow: -2px 0 0 rgba(255, 51, 61, .5), 2px 0 0 rgba(92, 242, 255, .3), 6px 6px 0 rgba(0, 0, 0, .55);
+  animation: tear 3.8s steps(1) infinite;
+}
+:is(.glitch-3, .glitch-4) .window--terminal { animation-delay: -1.4s; }
+:is(.glitch-3, .glitch-4) #game-title { animation: jitter 2.6s steps(1) infinite; }
+:is(.glitch-3, .glitch-4) #progress-status { color: var(--red); text-shadow: none; animation: pulse 1.4s ease-in-out infinite; }
+:is(.glitch-3, .glitch-4) .window-controls span:last-child {
+  border-radius: 50%; border-color: var(--red);
+  background: radial-gradient(circle at var(--pupil, 50%) 50%, var(--red) 0 2px, transparent 2.5px);
+  animation: look 5s steps(1) infinite;
+}
+:is(.glitch-3, .glitch-4) .file-list li:nth-child(2n) .file-item { animation: wobble 3s steps(1) infinite; }
+
+/* optional hero effect: <h1 id="game-title" class="glitch-text" data-text="THE DEAD INTERNET"> */
+.glitch-text { position: relative; }
+:is(.glitch-3, .glitch-4) .glitch-text::before, :is(.glitch-3, .glitch-4) .glitch-text::after {
+  content: attr(data-text); position: absolute; inset: 0;
+  pointer-events: none; text-shadow: none;
+}
+:is(.glitch-3, .glitch-4) .glitch-text::before { color: var(--red); transform: translateX(-2px); animation: slice-a 2.4s steps(1) infinite; }
+:is(.glitch-3, .glitch-4) .glitch-text::after  { color: var(--cyan); transform: translateX(2px); animation: slice-b 2.9s steps(1) infinite; }
+
+/* Level 4 is added below the level 3 rules (it reuses them and turns the dial up). */
+/* Level 4: fully corrupted (set after the puzzle is solved) */
+#game-screen.glitch-4 { --split: 3.2px; --scan: .4; }
+.glitch-4 #game-title { color: var(--red); }
+.glitch-4 .line--entity { color: var(--red); }
+
+/* ---------- 9. BURSTS & ENDING ---------- */
+/* .glitch-burst: script.js adds it for ~600 ms on each story beat, then removes it */
+#game-screen.glitch-burst { --split: 5px; }
+#game-screen.glitch-burst::after { background: var(--red); animation: flash .4s ease-out 1; }
+.glitch-burst .window, .glitch-burst .taskbar, .glitch-burst #file-explorer {
+  animation: shake .45s steps(2) 1;
+}
+
+/* .crt-off: script.js adds it to #file-explorer at the ending (collapses like an old monitor) */
+.crt-off { animation: crt-off .5s ease-in forwards; }
+
+/* .blackout: one short black-out before the final message. The taskbar and #interaction-area
+   sit above it, so Return Home always stays visible and clickable. */
+#game-screen.blackout::after { background: #000; opacity: 1; animation: none; }
+
+/* ---------- 10. KEYFRAMES (transform / opacity / clip-path only = cheap) ---------- */
+@keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@keyframes flicker { 0%, 46%, 50%, 73%, 100% { opacity: 0; } 47% { opacity: .04; } 74% { opacity: .03; } }
+@keyframes flicker-hard { 0%, 30%, 38%, 100% { opacity: 0; } 31% { opacity: .07; } 60% { opacity: .05; } 63% { opacity: 0; } }
+@keyframes flash { 0% { opacity: .3; } 100% { opacity: 0; } }
+@keyframes jitter {
+  0%, 88%, 100% { transform: none; }
+  90% { transform: translate(-2px, 1px); }
+  94% { transform: translate(3px, -1px) skewX(-6deg); }
+  97% { transform: translate(-1px, 0); }
+}
+@keyframes wobble { 0%, 90%, 100% { transform: none; } 92% { transform: skewX(-9deg) translateX(2px); } 96% { transform: skewX(5deg); } }
+@keyframes shake {
+  0% { transform: translate(0, 0); } 25% { transform: translate(-4px, 2px); }
+  50% { transform: translate(5px, -2px); } 75% { transform: translate(-3px, -1px); } 100% { transform: translate(0, 0); }
+}
+@keyframes tear {                    /* a 1-second glitch inside a 3.8 s calm cycle */
+  0%, 88%, 100% { clip-path: inset(0); border-style: solid; transform: translate(var(--dx, 0px), var(--dy, 0px)) rotate(var(--rot, 0deg)); }
+  89% { transform: translate(calc(var(--dx, 0px) - 6px), var(--dy, 0px)) skewX(-2deg); border-style: dashed; }
+  91% { transform: translate(calc(var(--dx, 0px) + 5px), var(--dy, 0px)); clip-path: inset(0 0 58% 0); }
+  93% { transform: translate(var(--dx, 0px), var(--dy, 0px)); clip-path: inset(46% 0 0 0); }
+  95% { clip-path: inset(0); border-style: dashed; }
+  97% { border-style: solid; }
+}
+@keyframes look { 0%, 100% { --pupil: 25%; } 30% { --pupil: 72%; } 55% { --pupil: 50%; } 80% { --pupil: 18%; } }
+@keyframes slice-a {
+  0%, 100% { clip-path: inset(0 0 72% 0); } 20% { clip-path: inset(32% 0 40% 0); }
+  40% { clip-path: inset(62% 0 8% 0); } 60% { clip-path: inset(8% 0 82% 0); } 80% { clip-path: inset(46% 0 30% 0); }
+}
+@keyframes slice-b {
+  0%, 100% { clip-path: inset(70% 0 0 0); } 25% { clip-path: inset(10% 0 66% 0); }
+  50% { clip-path: inset(40% 0 38% 0); } 75% { clip-path: inset(80% 0 4% 0); }
+}
+@keyframes pop {
+  0% { opacity: 0; transform: scale(.92); } 60% { opacity: 1; transform: translate(3px, -2px) scale(1.02); } 100% { transform: none; }
+}
+@keyframes crt-off {
+  0% { transform: scale(1, 1); opacity: 1; } 60% { transform: scale(1, .02); opacity: 1; } 100% { transform: scale(0, .02); opacity: 0; }
+}
+
+/* ---------- 11. MOBILE (360px and up) ---------- */
+@media (max-width: 760px) {
+  #game-screen {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "bar" "files" "term" "act";
+    gap: 8px; padding: 8px; font-size: 14px;
+  }
+  .taskbar { padding: 6px 10px; gap: 4px 8px; }
+  .taskbar-actions { flex: 1 1 100%; flex-wrap: nowrap; }
+  .taskbar-actions .system-button { flex: 1 1 0; min-width: 0; font-size: .75rem; padding: 4px 8px; }
+  #progress-status { font-size: .7rem; line-height: 1.35; }
+  #interaction-area input[type="text"] { flex: 1 1 120px; min-width: 0; }
+  #interaction-area .puzzle-submit { flex: 0 0 auto; }
+  .choice-group .system-button { flex: 1 1 120px; }
+  #game-title { letter-spacing: .1em; }
+  #file-explorer { max-height: 26dvh; }
+  #file-explorer ul { display: flex; flex-wrap: wrap; gap: 4px; }
+  #file-explorer li { flex: 1 1 45%; min-width: 0; }
+  .file-item { padding: 6px 8px; font-size: .82rem; }
+  #interaction-area { max-height: 32dvh; padding: 10px; }
+  .system-button { flex: 1 1 140px; }
+  .terminal, #terminal-output { padding: 10px 12px; }
+  /* smaller offsets so nothing leaves a 360px screen */
+  .glitch-2 #file-explorer, :is(.glitch-3, .glitch-4) #file-explorer { --dx: 3px; --dy: -2px; }
+  .glitch-2 .window--terminal, :is(.glitch-3, .glitch-4) .window--terminal { --dx: -2px; --dy: 1px; }
+}
+
+/* ---------- 11b. SHORT OR VERY NARROW SCREENS (landscape phones, 320px, small windows) ----------
+   The fixed-height "desktop" would squash the terminal to ~20px, so here the PAGE scrolls
+   and the terminal keeps a readable height of its own. */
+@media (max-height: 620px), (max-width: 340px) {
+  body.page-404 { overflow: auto; }
+  #game-screen { height: auto; min-height: 100vh; min-height: 100dvh; overflow: visible; }
+  .window--terminal { flex: none; }
+  #terminal-output { flex: none; height: max(200px, 40vh); }
+  #file-explorer, #interaction-area { max-height: none; }
+}
+@media (max-height: 620px) and (min-width: 480px) {
+  .taskbar-actions { flex: 0 0 auto; }        /* title + buttons share one row */
+  #progress-status { flex: 1 1 100%; }
+}
+
+/* ---------- 12. REDUCED MOTION ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .glitch-text::before, .glitch-text::after { display: none !important; }
+  #game-screen:is(.glitch-3, .glitch-4) { --split: 1.5px; }   /* still looks haunted, just still */
+  #game-screen.glitch-burst { --split: 2px; }
+  .glitch-burst .window { border-color: var(--red); }
+  #game-screen.glitch-burst::after { opacity: 0; }
+  .crt-off { opacity: 0; }
+}
+
+/* ---------- 13. HOME PAGE (index.html) ---------- */
+body.page-home { min-height: 100vh; font-size: 16px; line-height: 1.6; }
+.site-header, .site-footer { padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--green-dim); }
+.site-footer { border-bottom: 0; border-top: 1px solid var(--line); color: var(--muted); }
+.site-header p, .site-footer p { margin: 0; }
+.site-name { letter-spacing: .18em; font-weight: 700; color: var(--text); }
+.home-main { max-width: 680px; margin: 0 auto; padding: 32px 20px 48px; }
+.home-main h1 { font-size: clamp(1.6rem, 6vw, 2.4rem); letter-spacing: .12em; color: var(--green); text-shadow: -1px 0 rgba(255, 51, 61, .7), 1px 0 rgba(92, 242, 255, .5); }
+.home-main h2 { font-size: 1rem; color: var(--muted); letter-spacing: .08em; }
+.lead { font-size: 1.15rem; color: var(--text); }
+.link-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.link-list .system-button { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.note { color: var(--muted); font-size: .85rem; }

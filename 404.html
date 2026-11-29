@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>404 &mdash; Recovery Utility | The Dead Internet</title>
+  <meta name="robots" content="noindex">
+  <!-- Root-relative paths (start with "/") so they work from /x AND /deep/lost/page -->
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="page-404">
+  <a class="skip-link" href="#interaction-area">Skip to the controls</a>
+
+  <noscript>
+    <p class="noscript-msg">
+      This page needs JavaScript to run the recovery utility.
+      Error 404: the page you requested does not exist. <a href="/">Return Home</a>.
+    </p>
+  </noscript>
+
+  <!-- The whole game lives inside #game-screen. script.js fills the empty parts. -->
+  <main id="game-screen" data-phase="error" data-glitch="0">
+
+    <!-- ALWAYS-VISIBLE BAR: title, progress, Return Home, sound -->
+    <header class="taskbar">
+      <h1 id="game-title" class="glitch-text" data-text="404 — PAGE NOT FOUND">404 — PAGE NOT FOUND</h1>
+      <div class="taskbar-actions">
+        <a id="return-home" class="system-button system-button--home" href="/">Return Home</a>
+        <button type="button" id="audio-toggle" class="system-button" aria-pressed="false">SOUND: OFF</button>
+      </div>
+      <p id="progress-status" role="status">RECOVERY: NOT STARTED</p>
+    </header>
+
+    <!-- FILE EXPLORER (hidden until recovery starts; script.js fills #file-list once) -->
+    <nav id="file-explorer" class="window" aria-label="Recovered files" hidden>
+      <div class="window-header"><span class="window-title">C:\RECOVERED\</span></div>
+      <ul id="file-list" class="file-list"></ul>
+    </nav>
+
+    <!-- TERMINAL: dialogue appears here (script.js adds role="log" and aria-live) -->
+    <section class="window window--terminal" aria-label="Recovery utility output">
+      <div class="window-header">
+        <span class="window-title">RECOVERY.EXE</span>
+        <span class="window-controls" aria-hidden="true"><span></span><span></span></span>
+      </div>
+      <div id="terminal-output" tabindex="0" aria-label="Recovery utility messages"></div>
+    </section>
+
+    <!-- BUTTONS, PUZZLE INPUT AND ENDING BUTTONS are created here by script.js -->
+    <div id="interaction-area" tabindex="-1"></div>
+
+  </main>
+
+  <!-- Root-relative so it also loads from nested URLs like /deep/lost/page -->
+  <script src="/script.js" defer></script>
+</body>
+</html>
